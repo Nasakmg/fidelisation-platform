@@ -10,15 +10,32 @@ import { useAuth } from '../../context/AuthContext';
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 const compresserIcone = async (fichier: File): Promise<File> => {
-  const formatsImage = ['image/png', 'image/jpeg', 'image/webp', 'image/heic', 'image/heif', 'image/avif'];
-  if (!formatsImage.includes(fichier.type)) {
-    throw new Error('Choisissez une image PNG, JPEG, WebP ou HEIC.');
+  const extensionsAcceptees = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'svg', 'avif', 'heic', 'heif'];
+  const extension = fichier.name.split('.').pop()?.toLowerCase();
+  if ((fichier.type && !fichier.type.startsWith('image/')) || !extensionsAcceptees.includes(extension || '')) {
+    throw new Error('Choisissez une image PNG, JPEG, WebP, GIF, BMP, SVG, AVIF ou HEIC.');
   }
   if (fichier.size > 15 * 1024 * 1024) {
     throw new Error('La photo ne doit pas dépasser 15 Mo.');
   }
 
-  const image = await createImageBitmap(fichier);
+  let image: ImageBitmap | HTMLImageElement;
+  let imageUrl: string | null = null;
+  try {
+    image = await createImageBitmap(fichier);
+  } catch {
+    imageUrl = URL.createObjectURL(fichier);
+    image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const element = new window.Image();
+      element.onload = () => resolve(element);
+      element.onerror = () => reject(new Error('Ce format ne peut pas être lu par votre navigateur.'));
+      element.src = imageUrl!;
+    }).catch(error => {
+      URL.revokeObjectURL(imageUrl!);
+      throw error;
+    });
+  }
+
   try {
     const tailleMax = 512;
     const facteur = Math.min(1, tailleMax / Math.max(image.width, image.height));
@@ -29,17 +46,23 @@ const compresserIcone = async (fichier: File): Promise<File> => {
     if (!contexte) throw new Error('Impossible de traiter cette image.');
     contexte.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-    const blob = await new Promise<Blob>((resolve, reject) => {
+    const creerBlob = (format: string, qualite?: number) => new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
         resultat => resultat ? resolve(resultat) : reject(new Error('Compression de l’image impossible.')),
-        'image/jpeg',
-        0.85
+        format,
+        qualite
       );
     });
+    const blobPng = await creerBlob('image/png');
+    const blob = blobPng.size <= 2 * 1024 * 1024
+      ? blobPng
+      : await creerBlob('image/jpeg', 0.85);
     const nom = fichier.name.replace(/\.[^.]+$/, '') || 'icone';
-    return new File([blob], `${nom}.jpg`, { type: 'image/jpeg' });
+    const extensionSortie = blob.type === 'image/png' ? 'png' : 'jpg';
+    return new File([blob], `${nom}.${extensionSortie}`, { type: blob.type });
   } finally {
-    image.close();
+    if ('close' in image && typeof image.close === 'function') image.close();
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
   }
 };
 
@@ -167,7 +190,7 @@ export default function ParametresPage() {
                 )}
               </div>
               <label className="min-w-0 flex-1 space-y-2 text-sm text-gray-400">
-                Choisir une photo depuis votre appareil (compression automatique, 15 Mo maximum)
+                Importer un logo ou une image (PNG, JPEG, WebP, GIF, BMP, SVG, AVIF ou HEIC ; 15 Mo maximum, compression automatique)
                 <input
                   type="file"
                   accept="image/*"
