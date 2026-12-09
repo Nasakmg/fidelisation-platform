@@ -175,7 +175,9 @@ export default function HistoriquePage() {
                       <p className="text-white font-semibold">{formaterMontant(t.montant, entreprise?.pays || 'Sénégal')}</p>
                     </td>
                     <td className="px-5 py-4">
-                      <span className="text-green-400 font-medium">+{t.points_gagnes} pts</span>
+                      <span className={`font-medium ${t.points_gagnes < 0 ? 'text-red-400' : 'text-green-400'}`}>
+                        {t.points_gagnes > 0 ? '+' : ''}{t.points_gagnes} pts
+                      </span>
                     </td>
                     <td className="px-5 py-4">
                       <p className="text-gray-400 text-sm">

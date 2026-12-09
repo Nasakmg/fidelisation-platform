@@ -260,7 +260,7 @@ export default function DashboardPage() {
           <StatCard icon={Users} label="Clients uniques" value={stats?.statistiques?.total_clients || 0} color="bg-blue-500/10 text-blue-400" delay={0.1} />
           <StatCard icon={ShoppingBag} label="Transactions" value={stats?.statistiques?.total_transactions || 0} color="bg-green-500/10 text-green-400" delay={0.2} />
           <StatCard icon={TrendingUp} label="Chiffre d'affaires" value={formaterMontant(stats?.statistiques?.chiffre_affaires || 0, entreprise?.pays || 'Sénégal')} />
-          <StatCard icon={Star} label="Points distribués" value={stats?.statistiques?.total_points_distribues || 0} color="bg-purple-500/10 text-purple-400" delay={0.4} />
+          <StatCard icon={Star} label="Points distribués" value={stats?.statistiques?.total_points_distribues || 0} sub={`${stats?.statistiques?.total_points_utilises || 0} pts échangés`} color="bg-purple-500/10 text-purple-400" delay={0.4} />
         </div>
 
         <div className="grid grid-cols-3 gap-6 mb-6">
@@ -370,7 +370,9 @@ export default function DashboardPage() {
                   </div>
                   <div className="text-right">
                     <p className="text-white font-semibold">{formaterMontant(t.montant, entreprise?.pays || 'Sénégal')}</p>
-                    <p className="text-green-400 text-xs">+{t.points_gagnes} pts</p>
+                    <p className={`text-xs ${t.points_gagnes < 0 ? 'text-red-400' : 'text-green-400'}`}>
+                      {t.points_gagnes > 0 ? '+' : ''}{t.points_gagnes} pts
+                    </p>
                   </div>
                 </motion.div>
               ))}

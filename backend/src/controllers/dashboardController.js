@@ -14,9 +14,10 @@ const getDashboardEntreprise = async (req, res) => {
 
     // 2. Total des transactions
     const transactionsResult = await pool.query(
-      `SELECT COUNT(*) as total_transactions,
+      `SELECT COUNT(*) FILTER (WHERE type_achat IS DISTINCT FROM 'Réduction fidélité') as total_transactions,
               SUM(montant) as chiffre_affaires,
-              SUM(points_gagnes) as total_points_distribues
+              SUM(GREATEST(points_gagnes, 0)) as total_points_distribues,
+              SUM(GREATEST(-points_gagnes, 0)) as total_points_utilises
        FROM transactions
        WHERE entreprise_id = $1`,
       [entreprise_id]
@@ -25,7 +26,8 @@ const getDashboardEntreprise = async (req, res) => {
     // 3. Transactions des 7 derniers jours
     const semainResult = await pool.query(
       `SELECT DATE(created_at) as date,
-              COUNT(*) as nombre_transactions,
+              COUNT(*) FILTER (WHERE type_achat IS DISTINCT FROM 'Réduction fidélité') as nombre_transactions,
+              COUNT(DISTINCT client_id) FILTER (WHERE type_achat IS DISTINCT FROM 'Réduction fidélité') as clients_uniques,
               SUM(montant) as total_montant
        FROM transactions
        WHERE entreprise_id = $1
@@ -38,13 +40,13 @@ const getDashboardEntreprise = async (req, res) => {
     // 4. Top 5 clients les plus fidèles
     const topClientsResult = await pool.query(
       `SELECT c.nom, c.prenom, c.qr_code,
-              COUNT(t.id) as nombre_achats,
+              COUNT(t.id) FILTER (WHERE t.type_achat IS DISTINCT FROM 'Réduction fidélité') as nombre_achats,
               SUM(t.montant) as total_depense,
-              c.points_total
+              COALESCE(SUM(t.points_gagnes), 0)::integer as points_total
        FROM transactions t
        JOIN clients c ON t.client_id = c.id
        WHERE t.entreprise_id = $1
-       GROUP BY c.id, c.nom, c.prenom, c.qr_code, c.points_total
+       GROUP BY c.id, c.nom, c.prenom, c.qr_code
        ORDER BY total_depense DESC
        LIMIT 5`,
       [entreprise_id]
@@ -67,7 +69,8 @@ const getDashboardEntreprise = async (req, res) => {
         total_clients: parseInt(clientsResult.rows[0].total_clients),
         total_transactions: parseInt(transactionsResult.rows[0].total_transactions),
         chiffre_affaires: parseFloat(transactionsResult.rows[0].chiffre_affaires) || 0,
-        total_points_distribues: parseInt(transactionsResult.rows[0].total_points_distribues) || 0
+        total_points_distribues: parseInt(transactionsResult.rows[0].total_points_distribues) || 0,
+        total_points_utilises: parseInt(transactionsResult.rows[0].total_points_utilises) || 0
       },
       graphique_semaine: semainResult.rows,
       top_clients: topClientsResult.rows,
@@ -89,10 +92,10 @@ const getPassagesQuotidiens = async (req, res) => {
     const result = await pool.query(
       `SELECT 
         DATE(t.created_at) as date,
-        COUNT(*) as nombre_passages,
-        COUNT(DISTINCT t.client_id) as clients_uniques,
+        COUNT(*) FILTER (WHERE t.type_achat IS DISTINCT FROM 'Réduction fidélité') as nombre_passages,
+        COUNT(DISTINCT t.client_id) FILTER (WHERE t.type_achat IS DISTINCT FROM 'Réduction fidélité') as clients_uniques,
         SUM(t.montant) as total_montant,
-        SUM(t.points_gagnes) as total_points
+        SUM(GREATEST(t.points_gagnes, 0)) as total_points
        FROM transactions t
        WHERE t.entreprise_id = $1
        AND t.created_at >= NOW() - INTERVAL '30 days'
@@ -104,8 +107,8 @@ const getPassagesQuotidiens = async (req, res) => {
     // Passages aujourd'hui
     const aujourdhui = await pool.query(
       `SELECT 
-        COUNT(*) as passages_aujourdhui,
-        COUNT(DISTINCT client_id) as clients_aujourdhui,
+        COUNT(*) FILTER (WHERE type_achat IS DISTINCT FROM 'Réduction fidélité') as passages_aujourdhui,
+        COUNT(DISTINCT client_id) FILTER (WHERE type_achat IS DISTINCT FROM 'Réduction fidélité') as clients_aujourdhui,
         COALESCE(SUM(montant), 0) as montant_aujourdhui
        FROM transactions
        WHERE entreprise_id = $1

@@ -227,10 +227,10 @@ const getClients = async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT DISTINCT c.id, c.nom, c.prenom, c.email, c.telephone,
-              c.qr_code, c.points_total, c.created_at,
-              COUNT(DISTINCT t.id) as nombre_achats,
+              c.qr_code, COALESCE(SUM(t.points_gagnes), 0)::integer as points_total, c.created_at,
+              COUNT(DISTINCT t.id) FILTER (WHERE t.type_achat IS DISTINCT FROM 'Réduction fidélité') as nombre_achats,
               COALESCE(SUM(t.montant), 0) as total_depense,
-              MAX(t.created_at) as dernier_achat
+              MAX(t.created_at) FILTER (WHERE t.type_achat IS DISTINCT FROM 'Réduction fidélité') as dernier_achat
        FROM clients c
        LEFT JOIN transactions t
          ON c.id = t.client_id AND t.entreprise_id = $1
